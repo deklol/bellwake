@@ -12,6 +12,7 @@ on:
         type: string
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -42,5 +43,21 @@ jobs:
       - uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: site
+          name: bellwake-pages-${{ github.run_attempt }}
+      - name: Wait for GitHub to index the deployment artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: bellwake-pages-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          for i in {1..20}; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT" --jq '.artifacts | length' | grep -qx 1; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 1
       - uses: actions/deploy-pages@v5.0.1
         id: deployment
+        with:
+          artifact_name: bellwake-pages-${{ github.run_attempt }}
