@@ -1,0 +1,46 @@
+name: Publish Bellwake
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release containing Bellwake-Wasm.zip
+        required: true
+        type: string
+      archive_sha256:
+        description: SHA-256 of the verified browser package
+        required: true
+        type: string
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: bellwake-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6.0.0
+      - name: Verify and unpack Bellwake
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          SHA256: ${{ inputs.archive_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^[a-zA-Z0-9._-]+$ ]]
+          [[ "$SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern Bellwake-Wasm.zip
+          printf '%s  Bellwake-Wasm.zip\n' "${SHA256,,}" | sha256sum --check
+          unzip -q Bellwake-Wasm.zip -d site
+          test -f site/index.html
+          test "$(du -sb site | cut -f1)" -lt 1000000000
+      - uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: site
+      - uses: actions/deploy-pages@v5.0.1
+        id: deployment
